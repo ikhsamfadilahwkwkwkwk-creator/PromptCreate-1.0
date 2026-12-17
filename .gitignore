@@ -1,0 +1,30 @@
+# Dependencies & build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Secrets & local config
+.env
+.env.*
+!.env.example
+
+# User vault: NEVER commit personal prompts, files, zips or databases
+.promptcrate/
+.promptcrate-data/
+promptcrate-data/
+vault/
+exports/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
