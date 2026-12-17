@@ -27,6 +27,16 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Install Android SDK Command-line Tools
         run: |
           set -euo pipefail
@@ -80,10 +90,35 @@ jobs:
       - name: Build Debug APK
         run: |
           set -euo pipefail
+          mkdir -p "$HOME/.gradle/init.d"
+          cat << 'EOF' > "$HOME/.gradle/init.d/mirror.gradle"
+          def rewriteMavenCentral = { repos ->
+              repos.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def url = repo.url.toString()
+                      if (url.startsWith('https://repo.maven.apache.org/maven2') ||
+                          url.startsWith('https://repo1.maven.org/maven2')) {
+                          repo.url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+                      }
+                  }
+              }
+          }
+          settingsEvaluated { settings ->
+              rewriteMavenCentral(settings.pluginManagement.repositories)
+              rewriteMavenCentral(settings.dependencyResolutionManagement.repositories)
+          }
+          allprojects {
+              buildscript {
+                  rewriteMavenCentral(repositories)
+              }
+              rewriteMavenCentral(repositories)
+          }
+          EOF
+
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > android/local.properties
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --max-workers=2
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
