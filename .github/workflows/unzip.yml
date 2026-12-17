@@ -1,0 +1,75 @@
+name: Unzip Archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_file:
+        description: "Exact ZIP filename to extract"
+        required: true
+        default: "promptcrate.zip"
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - "promptcrate.zip"
+      - "**.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Resolve and extract ZIP archive
+        env:
+          INPUT_ZIP: ${{ inputs.zip_file }}
+        run: |
+          set -euo pipefail
+
+          TARGET_ZIP="${INPUT_ZIP:-promptcrate.zip}"
+
+          if [ ! -f "$TARGET_ZIP" ]; then
+            candidate="$(find . -maxdepth 2 -type f -name '*.zip' -print -quit || true)"
+            if [ -n "$candidate" ]; then
+              TARGET_ZIP="${candidate#./}"
+            else
+              echo "Error: ZIP file '$TARGET_ZIP' not found."
+              exit 1
+            fi
+          fi
+
+          echo "Extracting: $TARGET_ZIP"
+          unzip -o "$TARGET_ZIP" -d . -x ".github/workflows/*" ".git/*"
+
+          # Unwrap a single top-level wrapper folder if present
+          mapfile -t top_items < <(find . -mindepth 1 -maxdepth 1 ! -name '.git' ! -name '.github' ! -name "$TARGET_ZIP")
+          if [ "${#top_items[@]}" -eq 1 ] && [ -d "${top_items[0]}" ]; then
+            wrapper="${top_items[0]}"
+            echo "Unwrapping single root folder: $wrapper"
+            shopt -s dotglob nullglob
+            mv "$wrapper"/* .
+            rmdir "$wrapper"
+            shopt -u dotglob nullglob
+          fi
+
+          rm -f "$TARGET_ZIP"
+
+      - name: Commit and push extracted files
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          git commit -m "chore: extract promptcrate.zip"
+          git push origin HEAD:main
